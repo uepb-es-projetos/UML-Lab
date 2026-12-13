@@ -5,6 +5,7 @@ import {
   Download,
   FileText,
   RefreshCw,
+  Users,
 } from 'lucide-react';
 import { UseCaseSvg } from '../diagrams/UseCaseSvg';
 import { ClassSvg } from '../diagrams/ClassSvg';
@@ -22,12 +23,14 @@ interface DeliveryPageProps {
   onUpdateReflection?: (patch: Partial<FinalReflection>) => void;
   onUpdateClassroomUrl?: (url: string) => void;
   onReviewActivity: () => void;
+  onOpenCollaboration?: () => void;
 }
 
 export const DeliveryPage: React.FC<DeliveryPageProps> = ({
   workspace,
   issues,
   onReviewActivity,
+  onOpenCollaboration,
 }) => {
   const ucSvgRef = useRef<SVGSVGElement>(null);
   const clsSvgRef = useRef<SVGSVGElement>(null);
@@ -75,7 +78,7 @@ export const DeliveryPage: React.FC<DeliveryPageProps> = ({
     }, 150);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [workspace.updatedAt]);
 
   const fileName = buildUmlPdfFileName(workspace);
 
@@ -150,6 +153,17 @@ export const DeliveryPage: React.FC<DeliveryPageProps> = ({
             <ArrowLeft className="h-4 w-4" />
             Revisar atividade
           </button>
+
+          {onOpenCollaboration && (
+            <button
+              type="button"
+              onClick={onOpenCollaboration}
+              className="inline-flex items-center gap-1.5 rounded border border-[#9E1B22] bg-[#FEF2F2] px-4 py-2.5 text-xs font-semibold text-[#9E1B22] hover:bg-[#9E1B22] hover:text-white transition"
+            >
+              <Users className="h-4 w-4" />
+              Juntar partes da equipe / Compartilhar
+            </button>
+          )}
         </div>
 
         {/* Pré-visualização do PDF */}

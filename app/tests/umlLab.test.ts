@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   createEmptyWorkspace,
+  decodeWorkspaceShareHash,
+  encodeWorkspaceShareHash,
   exportWorkspaceBackup,
   importWorkspaceBackup,
+  mergeWorkspaces,
 } from '../src/storage/labStorage';
 import { buildUmlPdfFileName } from '../src/reports/umlPdfGenerator';
 import { validateWorkspace } from '../src/validation/structuralValidator';
@@ -71,5 +74,46 @@ describe('UML Lab — Validações, Storage e PDF por Equipe', () => {
     const ws = createEmptyWorkspace();
     ws.identification.teamName = 'E1 · Sertão Ágil';
     expect(buildUmlPdfFileName(ws)).toBe('UML_E1_SERTAO_AGIL.pdf');
+  });
+
+  it('mescla partes diferentes de integrantes da mesma equipe sem perder dados', () => {
+    const memberA = createEmptyWorkspace('MANHA');
+    memberA.useCaseLab.actors = [{ id: 'a1', name: 'Candidato' }];
+    memberA.useCaseLab.useCases = [
+      { id: 'uc1', name: 'Buscar Vagas', actorIds: ['a1'] },
+    ];
+
+    const memberB = createEmptyWorkspace('MANHA');
+    memberB.classLab.classes = [
+      { id: 'c1', name: 'Vaga', attributes: [], methods: [] },
+    ];
+    memberB.sequenceLab.participants = [
+      { id: 'p1', name: 'Candidato', kind: 'actor' },
+    ];
+
+    const merged = mergeWorkspaces(memberA, memberB, {
+      useCaseLab: false,
+      classLab: true,
+      sequenceLab: true,
+    });
+
+    expect(merged.useCaseLab.actors).toHaveLength(1);
+    expect(merged.useCaseLab.useCases).toHaveLength(1);
+    expect(merged.classLab.classes).toHaveLength(1);
+    expect(merged.sequenceLab.participants).toHaveLength(1);
+  });
+
+  it('codifica e decodifica link compartilhável de equipe', async () => {
+    const ws = createEmptyWorkspace('MANHA');
+    ws.identification.teamName = 'E1 · ConectaPro';
+    ws.useCaseLab.actors = [{ id: 'a1', name: 'Candidato' }];
+
+    const hash = await encodeWorkspaceShareHash(ws);
+    expect(hash.startsWith('dados=')).toBe(true);
+
+    const decoded = await decodeWorkspaceShareHash(`https://uepb-es-projetos.github.io/UMLLab-LabES1-Manha/?equipe=E1#${hash}`);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.identification.teamName).toBe('E1 · ConectaPro');
+    expect(decoded?.useCaseLab.actors[0]?.name).toBe('Candidato');
   });
 });

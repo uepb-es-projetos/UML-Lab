@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, AlertTriangle, ArrowLeft } from 'lucide-react';
+import { RotateCcw, AlertTriangle, ArrowLeft, Users } from 'lucide-react';
 import { ACADEMIC_CONFIG, getShiftLabel, LAB_STEPS } from './config/academic';
 import { ACTIVE_SHIFT, getTeamsForShift, type ClassTeamInfo } from './config/teams';
+import { TeamCollaborationModal } from './components/TeamCollaborationModal';
 import { ProjectsDirectoryPage } from './pages/ProjectsDirectoryPage';
 import { IdentificationStep } from './pages/IdentificationStep';
 import { Lab01UseCasePage } from './pages/Lab01UseCasePage';
@@ -12,6 +13,7 @@ import { DeliveryPage } from './pages/DeliveryPage';
 import {
   clearWorkspace,
   createId,
+  decodeWorkspaceShareHash,
   loadWorkspace,
   saveWorkspace,
 } from './storage/labStorage';
@@ -47,12 +49,46 @@ export function App() {
     loadWorkspace(scopeKey, ACTIVE_SHIFT, activeTeam ?? undefined),
   );
   const [confirmReset, setConfirmReset] = useState(false);
+  const [collabOpen, setCollabOpen] = useState(false);
+  const [incomingWorkspace, setIncomingWorkspace] = useState<UmlLabWorkspace | null>(null);
+  const [collabFeedback, setCollabFeedback] = useState('');
 
   useEffect(() => {
     if (activeTeam) {
       saveWorkspace(workspace, scopeKey);
     }
   }, [workspace, scopeKey, activeTeam]);
+
+  useEffect(() => {
+    const checkShareHash = async () => {
+      if (!window.location.hash || !window.location.hash.includes('dados=')) return;
+      try {
+        const decoded = await decodeWorkspaceShareHash(window.location.hash);
+        if (decoded) {
+          if (!selectedTeamId && decoded.identification?.registration) {
+            const matched = teams.find(
+              (t) => t.id.toUpperCase() === decoded.identification.registration.toUpperCase(),
+            );
+            if (matched) {
+              setSelectedTeamId(matched.id);
+              setWorkspace(loadWorkspace(`${ACTIVE_SHIFT}_${matched.id}`, ACTIVE_SHIFT, matched));
+            }
+          }
+          setIncomingWorkspace(decoded);
+          setCollabOpen(true);
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.hash = '';
+          window.history.replaceState({}, '', cleanUrl.toString());
+        }
+      } catch {
+        // Ignora hash malformado
+      }
+    };
+    void checkShareHash();
+    const onHashChange = () => void checkShareHash();
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [teams, selectedTeamId]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -133,6 +169,14 @@ export function App() {
               <>
                 <button
                   type="button"
+                  onClick={() => setCollabOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded border border-[#9E1B22] bg-[#FEF2F2] px-2.5 py-1 font-semibold text-[#9E1B22] hover:bg-[#9E1B22] hover:text-white transition"
+                >
+                  <Users className="h-3.5 w-3.5" /> Compartilhar / Mesclar
+                </button>
+                <span className="text-[#CBD5E1]">|</span>
+                <button
+                  type="button"
                   onClick={handleBackToProjects}
                   className="inline-flex items-center gap-1 font-semibold text-[#9E1B22] hover:underline"
                 >
@@ -192,6 +236,18 @@ export function App() {
 
       {/* Conteúdo Principal */}
       <main className="flex-1 mx-auto w-full max-w-[1200px] px-5 py-6">
+        {collabFeedback && (
+          <div className="mb-4 flex items-center justify-between rounded border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+            <span>{collabFeedback}</span>
+            <button
+              type="button"
+              onClick={() => setCollabFeedback('')}
+              className="text-emerald-700 hover:underline"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
         {!activeTeam ? (
           <ProjectsDirectoryPage
             teams={teams}
@@ -362,6 +418,7 @@ export function App() {
                   setWorkspace((prev) => ({ ...prev, classroomUrl }))
                 }
                 onReviewActivity={() => goToStep('lab-01')}
+                onOpenCollaboration={() => setCollabOpen(true)}
               />
             )}
           </>
@@ -380,6 +437,20 @@ export function App() {
           </div>
         </div>
       </footer>
+
+      {/* Modal de Colaboração em Equipe */}
+      <TeamCollaborationModal
+        open={collabOpen}
+        onClose={() => setCollabOpen(false)}
+        workspace={workspace}
+        incomingWorkspace={incomingWorkspace}
+        onSetIncoming={setIncomingWorkspace}
+        onApplyWorkspace={(next, message) => {
+          setWorkspace(next);
+          setCollabFeedback(message);
+          window.setTimeout(() => setCollabFeedback(''), 6000);
+        }}
+      />
 
       {/* Modal de Confirmação de Reinício */}
       {confirmReset && (
